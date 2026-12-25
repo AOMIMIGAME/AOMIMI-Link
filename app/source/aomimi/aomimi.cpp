@@ -122,7 +122,8 @@ namespace {
                     }
                 }
             }
-            if (!writeFile(target, wanted)) {
+            // * 書いたあとに読み直して確かめる（実機では壊れた IPS だと起動しなくなるため）
+            if (!writeFile(target, wanted) || !readFile(target, current) || current != wanted) {
                 return ResultIpsWrite;
             }
         }
@@ -168,6 +169,17 @@ namespace Aomimi {
     }
 
     void initServer(MainStruct *mainStruct) {
+        // * 実機では AOMIMI も Pretendo も環境が Test なので（environmentOf）、アカウントの番号で見分ける
+        u8 account = 0;
+        if (!isAzahar() && R_SUCCEEDED(FRD_GetMyLocalAccountId(&account)) && account == ACCOUNT_ID) {
+            mainStruct->currentAccount = NascEnvironment::NASC_ENV_Dev;
+            mainStruct->buttonSelected = NascEnvironment::NASC_ENV_Dev;
+        }
+        // * 公式の更新の確認は 3ds/nimbus に印のファイルを置く。フォルダがないと印が残らず、
+        // * 起動のたびに「更新した」と出て再起動を求められる（公式の Nimbus を入れていない本体）
+        mkdir("sdmc:/3ds", 0777);
+        mkdir("sdmc:/3ds/nimbus", 0777);
+
         // * 起動したとき: 今の接続先を読み、選んでいるボタンも今の接続先に合わせる
         currentAlt = readCurrentAlt();
         selectedAlt = hasAlternate() && mainStruct->buttonSelected == NascEnvironment::NASC_ENV_Dev && currentAlt;
@@ -185,15 +197,41 @@ namespace Aomimi {
 
     NascEnvironment environmentOf(u8 friend_account_id) {
         if (friend_account_id == ACCOUNT_ID) {
-            return NascEnvironment::NASC_ENV_Dev;
+            // * 実機の friends の IPS が書き換えるのは Test の URL だけなので、実機では Pretendo と同じ Test で作る
+            return isAzahar() ? NascEnvironment::NASC_ENV_Dev : NascEnvironment::NASC_ENV_Test;
         }
         return friend_account_id == 2 ? NascEnvironment::NASC_ENV_Test : NascEnvironment::NASC_ENV_Prod;
     }
 
+    bool availableHere(u8 friend_account_id) {
+        return friend_account_id != ACCOUNT_ID || CONSOLE_ENABLED || isAzahar();
+    }
+
+    Result prepareConsole(u8 friend_account_id) {
+        // * 実機で AOMIMI へ切り替えるときは、アカウントより先に IPS を書く。書けなければ何も切り替えない
+        // * （IPS がないまま AOMIMI のアカウントになると、任天堂の側へつなぎに行くため）
+        if (isAzahar() || friend_account_id != ACCOUNT_ID) {
+            return 0;
+        }
+        return installIps(IPS_AOMIMI);
+    }
+
     Result handleAzahar(u8 friend_account_id) {
+        // * 実機: AOMIMI の IPS は prepareConsole で書いてある。ほかへ切り替えたら公式の組にする
+        if (!isAzahar()) {
+            if (!CONSOLE_ENABLED) {
+                return 0;
+            }
+            if (friend_account_id != ACCOUNT_ID) {
+                return installIps(IPS_PRETENDO);
+            }
+            writeCurrentAlt(false);
+            return 0;
+        }
+
         // * 公式の処理: アカウント 2 なら Pretendo の規則を入れ、それ以外なら消す
         Result res = MainUI::handleAzahar(friend_account_id);
-        if (R_FAILED(res) || !isAzahar()) {
+        if (R_FAILED(res)) {
             return res;
         }
 
@@ -231,7 +269,7 @@ namespace Aomimi {
     }
 
     void restoreIpsAfterUpdate(MainStruct *mainStruct) {
-        if (!isAzahar() || (u8)mainStruct->currentAccount + 1 != ACCOUNT_ID) {
+        if ((u8)mainStruct->currentAccount + 1 != ACCOUNT_ID || !availableHere(ACCOUNT_ID)) {
             return;
         }
         const Result res = installIps(currentAlt && hasAlternate() ? IPS_ALT : IPS_AOMIMI);
@@ -241,6 +279,17 @@ namespace Aomimi {
     }
 
     void showAlreadySelected(MainStruct *mainStruct) {
+        // * 前の切り替えが途中で止まっていても直せるように、AOMIMI なら接続先をもう一度入れる
+        if ((u8)mainStruct->currentAccount + 1 == ACCOUNT_ID && availableHere(ACCOUNT_ID)) {
+            Result res = prepareConsole(ACCOUNT_ID);
+            if (R_SUCCEEDED(res)) {
+                res = handleAzahar(ACCOUNT_ID);
+            }
+            if (R_FAILED(res)) {
+                LOGF_NIMBUS_ERROR(mainStruct, "Could not set the AOMIMI server: %08lX", (u32)res);
+                return;
+            }
+        }
         LOG_NIMBUS_ERROR(mainStruct, "You are already using this account.");
     }
 }

@@ -17,6 +17,7 @@
 #include "../aomimi/aomimi.hpp"
 
 constexpr Result ResultFPDLocalAccountNotExists = 0xC880C4ED; // FPD::LocalAccountNotExists
+constexpr Result ResultFPDInvalidState = 0xD8A0C4EF; // aomimi: 別のアカウントが読み込まれたまま
 const char *NIMBUS_PLUGIN = "/luma/plugins/nimbus.3gx";
 const char *NIMBUS_PLUGIN_MAGIC = "NMBS";
 constexpr u32 NIMBUS_PLUGIN_VERSION = SYSTEM_VERSION(1, 0, 0);
@@ -106,13 +107,27 @@ Result MainUI::createAccount(MainStruct *mainStruct, u8 friend_account_id, NascE
     }
 
     // Switch to the friend/act accounts
-    handleResult(switchAccounts(mainStruct, friend_account_id), mainStruct, "Switch account");
+    rc = switchAccounts(mainStruct, friend_account_id);
+    if (rc == ResultFPDInvalidState) {
+        // aomimi: 作った直後は、もう読み込まれた扱いになっていることがある（Azahar で確認）。外してから読み直す
+        memset(mainStruct->errorString, 0, sizeof(mainStruct->errorString));
+        handleResult(FRDA_UnloadLocalAccount(), mainStruct, "Unload new friends account");
+        if (R_SUCCEEDED(rc)) {
+            rc = switchAccounts(mainStruct, friend_account_id);
+        }
+    }
     if (R_FAILED(rc)) {
         return rc;
     }
 
     // Reset the act account
-    handleResult(ACTA_UnbindServerAccount(friend_account_id, true), mainStruct, "Reset account");
+    // aomimi: act の番号はフレンドのアカウントの番号と同じとは限らない（Pretendo がない本体では AOMIMI = 3 が 2 番目になる）
+    u32 act_account_index = 0;
+    handleResult(ACT_GetAccountIndexOfFriendAccountId(&act_account_index, friend_account_id), mainStruct, "Get ACT account to reset");
+    if (R_FAILED(rc)) {
+        return rc;
+    }
+    handleResult(ACTA_UnbindServerAccount(act_account_index != 0 ? act_account_index : friend_account_id, true), mainStruct, "Reset account");
 
     return rc;
 }
@@ -772,6 +787,20 @@ bool MainUI::drawUI(MainStruct *mainStruct, C3D_RenderTarget* top_screen, C3D_Re
         }
 
         u8 accountId = (u8)mainStruct->buttonSelected + 1; // by default set accountId to nasc environment + 1
+
+        // aomimi: 実機の AOMIMI はまだ使えない。何も切り替えずに知らせる
+        if (!Aomimi::availableHere(accountId)) {
+            LOG_NIMBUS_ERROR(mainStruct, "AOMIMI works only on Azahar for now.\nNothing was switched.");
+            mainStruct->buttonWasPressed = false;
+            return false;
+        }
+
+        // aomimi: 実機では先に IPS を書く。書けなければ、何も切り替えずに止める
+        if (const Result prepared = Aomimi::prepareConsole(accountId); R_FAILED(prepared)) {
+            LOGF_NIMBUS_ERROR(mainStruct, "Could not write the patches to the SD card: %08lX. Nothing was switched.", (u32)prepared);
+            mainStruct->buttonWasPressed = false;
+            return false;
+        }
 
         Result rc = unloadAccount(mainStruct);
         if (R_SUCCEEDED(rc)) {

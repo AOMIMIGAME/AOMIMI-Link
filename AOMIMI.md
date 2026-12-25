@@ -22,6 +22,10 @@ Modified by the AOMIMI project, starting 2026-11-11. Changes from the original N
 - Only the app is built and distributed. The sysmodule patch sources and the plugin for real hardware are not changed, and the plugin is not part of AOMIMI Link.
 - For Azahar with LLE online modules (where the HLE URL replacement is not available), AOMIMI Link embeds two sets of sysmodule IPS patches and writes the matching set to `luma/sysmodules` when switching accounts: the official Nimbus patches for Pretendo Network and Nintendo, and a copy with the server addresses changed for AOMIMI Network. The sets are made at build time from the official Nimbus release of the same version (`app/aomimi/make_ips.py`): the NASC and account URLs are replaced with the AOMIMI Network address, and the other Pretendo Network host names are replaced with an unresolvable name. Existing IPS patches that match neither set are saved to `3ds/aomimi/ips-backup` once. After an official Nimbus update (`3ds/nimbus/update`), the AOMIMI set is restored if the AOMIMI account is selected.
 - Selecting the account that is already in use no longer exits the app (exiting failed when the app was started directly from Azahar). It shows a message instead.
+- The app creates `3ds/nimbus` on the SD card at startup. Without it the update marker could not be saved, and the app asked for a reboot on every start when the original Nimbus files had never been installed.
+- After creating a new account, the app unloads and loads it again if the friends service reports an invalid state (seen on Azahar). Before, the switch stopped there without registering the AOMIMI Network address.
+- Selecting AOMIMI while it is already in use registers its address again.
+- On real hardware, selecting AOMIMI shows a message and changes nothing, because it is not supported yet.
 - The AOMIMI Network address is the domain `aomimi.f5.si`.
 - The scam warning on the top screen is split into three lines, because the longer name did not fit in two.
 - The "Launch plugin" control (Y) is disabled, because the plugin is not distributed. "Unlink PNID" (X) is only shown and used while the Pretendo Network button is selected.
@@ -54,6 +58,10 @@ AOMIMI Link も同じライセンスで配布しており、ソースコード�
 - ビルドして配布するのはアプリだけです。システムモジュールのパッチのソースと実機用のプラグインは変更しておらず、プラグインは AOMIMI Link に含まれていません。
 - 「オンラインに必要な LLE モジュール」が有効な Azahar（HLE の URL の置き換えが使えない場合）向けに、システムモジュールの IPS を 2 組埋め込み、アカウントの切り替え時に対応する組を `luma/sysmodules` に書き込みます。Pretendo Network と Nintendo には公式 Nimbus の IPS、AOMIMI Network には接続先を変更した IPS を使います。この 2 組は、ビルド時に同じ版の公式 Nimbus のリリースから作成します（`app/aomimi/make_ips.py`）。NASC とアカウントの URL を AOMIMI Network の接続先に置き換え、そのほかの Pretendo Network のホスト名は解決できない名前に置き換えています。どちらの組とも一致しない既存の IPS は、初回のみ `3ds/aomimi/ips-backup` に保存します。公式 Nimbus の更新（`3ds/nimbus/update`）のあとは、AOMIMI のアカウントが選ばれていれば AOMIMI 用の IPS に戻します。
 - 使用中のアカウントを選んだときに、アプリを終了しないようにしました（Azahar から直接起動した場合に終了できず、落ちていたため）。代わりにメッセージを表示します。
+- 起動したときに SD カードに `3ds/nimbus` を作るようにしました。元の Nimbus のファイルを入れたことがない場合、更新の確認の印を保存できず、起動のたびに再起動を求めていたためです。
+- 新しいアカウントを作った直後に、フレンドのサービスが状態のエラーを返した場合（Azahar で確認）、いったん外して読み直すようにしました。以前は、AOMIMI Network の接続先を登録しないまま止まっていました。
+- 使用中の AOMIMI をもう一度選ぶと、接続先を登録し直します。
+- 実機では、AOMIMI を選んでもメッセージを表示するだけで、何も切り替えません（まだ対応していないため）。
 - AOMIMI Network の接続先は、ドメイン `aomimi.f5.si` です。
 - 名前が長くなり 2 行に収まらないため、上画面の詐欺に関する注意書きを 3 行に分けました。
 - プラグインを配布しないため、「プラグインを起動」（Y）を無効にしました。「PNID のリンクを解除」（X）は、Pretendo Network のボタンを選んでいるときだけ表示され、使えます。

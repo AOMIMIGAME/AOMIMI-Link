@@ -20,6 +20,9 @@ namespace Aomimi {
         "^.*pokemon-gl\\.com$",
     }};
 
+    // * 実機（Luma3DS）で AOMIMI を選べるようにするか。確認が済むまで false で、選んでも何も切り替えない
+    constexpr bool CONSOLE_ENABLED = false;
+
     // * 実機用のプラグイン（nimbus.3gx）は配らないので、Y の「プラグインを起動」は使わない
     constexpr bool PLUGIN_ENABLED = false;
 }

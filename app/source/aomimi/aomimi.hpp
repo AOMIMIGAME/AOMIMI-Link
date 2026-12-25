@@ -6,7 +6,11 @@
 namespace Aomimi {
     // * 公式の MainUI::handleAzahar（Pretendo の規則）のあとに、AOMIMI の規則を入れる・消す
     Result handleAzahar(u8 friend_account_id);
-    // * 公式の更新（3ds/nimbus/update）で公式の IPS が入ったあと、AOMIMI のアカウントなら AOMIMI 用に戻す（LLE の Azahar 用）
+    // * この本体でそのアカウントを選べるか（実機の AOMIMI は CONSOLE_ENABLED のときだけ）
+    bool availableHere(u8 friend_account_id);
+    // * 実機: AOMIMI へ切り替える前に IPS を書く。失敗したら切り替えないこと。Azahar では何もしない
+    Result prepareConsole(u8 friend_account_id);
+    // * 公式の更新（3ds/nimbus/update）で公式の IPS が入ったあと、AOMIMI のアカウントなら AOMIMI 用に戻す（LLE の Azahar と実機用）
     void restoreIpsAfterUpdate(MainStruct *mainStruct);
 
     // * 使用中のアカウントを選んだとき: アプリを閉じずに、もう切り替えてあることを出す
